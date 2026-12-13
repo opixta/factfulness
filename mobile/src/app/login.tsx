@@ -14,6 +14,7 @@ import { isSupabaseAuthEnabled } from "@/api/config";
 import { Screen } from "@/components/layout";
 import { GhostButton, PrimaryButton } from "@/components/ui";
 import { getSupabaseClient } from "@/lib/supabase";
+import { goBackOrHome } from "@/navigation/goBackOrHome";
 import { Colors, Fonts, Spacing } from "@/theme/brand";
 
 export default function LoginScreen() {
@@ -33,7 +34,7 @@ export default function LoginScreen() {
           EXPO_PUBLIC_SUPABASE_URL 과 EXPO_PUBLIC_SUPABASE_ANON_KEY 를 .env에 추가하거나, API
           dev 모드(X-Dev 헤더)를 사용하세요.
         </Text>
-        <GhostButton label="뒤로" onPress={() => router.back()} />
+        <GhostButton label="뒤로" onPress={() => goBackOrHome("/")} />
       </Screen>
     );
   }
@@ -159,7 +160,7 @@ export default function LoginScreen() {
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={{ marginTop: Spacing.lg }}>
-            <GhostButton label="취소" onPress={() => router.back()} />
+            <GhostButton label="취소" onPress={() => goBackOrHome("/")} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -24,6 +24,8 @@ uvicorn app.main:app --reload --port 8000
 
 Open http://localhost:8000/docs for OpenAPI.
 
+**Expo web:** set `CORS_ORIGINS` in `.env` to include `http://localhost:8081` (and `http://127.0.0.1:8081`) when the browser app calls this API. Default `*` in `.env.example` also works for local dev.
+
 Optional API container (runs migrate + uvicorn):
 
 ```bash

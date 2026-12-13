@@ -1,9 +1,10 @@
 import "react-native-url-polyfill/auto";
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
 import { getSupabaseAnonKey, getSupabaseUrl, isSupabaseAuthEnabled } from "@/api/config";
+import { authStorage } from "@/lib/authStorage";
 
 let client: SupabaseClient | null = null;
 
@@ -15,10 +16,10 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!url || !key) return null;
   client = createClient(url, key, {
     auth: {
-      storage: AsyncStorage,
+      storage: authStorage,
       autoRefreshToken: true,
       persistSession: true,
-      detectSessionInUrl: false,
+      detectSessionInUrl: Platform.OS === "web",
     },
   });
   return client;

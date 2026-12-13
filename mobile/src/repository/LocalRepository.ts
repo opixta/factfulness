@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "@/lib/persistentStorage";
 
 import { cloneSeedData, migrateAppData } from "@/data/seed";
 import type { AppData, Claim, Comment, Evidence, Topic } from "@/data/types";

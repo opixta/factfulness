@@ -1,4 +1,3 @@
-import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -20,7 +19,7 @@ import { factLabel, ScorePair } from "@/components/ScorePair";
 import { EligibleBadge, StanceBadge } from "@/components/StanceBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { GhostButton, PrimaryButton } from "@/components/ui";
-import { ALLOWED_EVIDENCE_MIMES, MAX_EVIDENCE_FILE_BYTES } from "@/data/types";
+import { pickEvidenceFile } from "@/evidence/pickEvidenceFile";
 import { useRequireAuthForWrite } from "@/auth/useRequireAuthForWrite";
 import { useClaimScores, useFactfulness } from "@/context/FactfulnessContext";
 import {
@@ -119,26 +118,23 @@ export default function ClaimScreen() {
       });
   };
 
-  const pickEvidenceFile = async () => {
+  const onPickEvidenceFile = async () => {
     setEvFileError(null);
-    const result = await DocumentPicker.getDocumentAsync({
-      type: [...ALLOWED_EVIDENCE_MIMES],
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled) return;
-    const file = result.assets[0];
-    if (!file) return;
-    if (file.size != null && file.size > MAX_EVIDENCE_FILE_BYTES) {
-      setEvFileError("파일은 10MB 이하여야 합니다.");
-      return;
+    try {
+      const result = await pickEvidenceFile();
+      if (result === "canceled") return;
+      setEvFileName(result.name);
+      setEvFileMime(result.mimeType);
+      setEvFileUri(result.uri);
+    } catch (err) {
+      if (err instanceof Error && err.message === "FILE_TOO_LARGE") {
+        setEvFileError("파일은 10MB 이하여야 합니다.");
+        return;
+      }
+      if (err instanceof Error && err.message === "INVALID_FILE_TYPE") {
+        setEvFileError("이미지 또는 PDF만 업로드할 수 있습니다.");
+      }
     }
-    if (file.mimeType && !ALLOWED_EVIDENCE_MIMES.includes(file.mimeType as (typeof ALLOWED_EVIDENCE_MIMES)[number])) {
-      setEvFileError("이미지 또는 PDF만 업로드할 수 있습니다.");
-      return;
-    }
-    setEvFileName(file.name);
-    setEvFileMime(file.mimeType ?? "application/octet-stream");
-    setEvFileUri(file.uri);
   };
 
   const commentBanned = findBannedWord(commentBody);
@@ -267,7 +263,7 @@ export default function ClaimScreen() {
             <Text style={styles.formTitle}>자료 등록</Text>
             <Field label="제목" value={evTitle} onChangeText={setEvTitle} />
             <Field label="출처 URL (선택)" value={evUrl} onChangeText={setEvUrl} autoCapitalize="none" />
-            <GhostButton label="이미지/PDF 첨부 (10MB)" onPress={() => void pickEvidenceFile()} />
+            <GhostButton label="이미지/PDF 첨부 (10MB)" onPress={() => void onPickEvidenceFile()} />
             {evFileName ? <Text style={styles.hint}>선택됨: {evFileName}</Text> : null}
             {evFileError ? <Text style={styles.error}>{evFileError}</Text> : null}
             <Text style={styles.fieldLabel}>지지 방향</Text>

@@ -1,4 +1,6 @@
 import { router } from "expo-router";
+
+import { goBackOrHome } from "@/navigation/goBackOrHome";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -48,7 +50,7 @@ export default function NewTopicScreen() {
           <Field label="배경 설명" value={summary} onChangeText={setSummary} multiline />
           <Field label="첫 세부 명제" value={claim} onChangeText={setClaim} />
           <View style={styles.actions}>
-            <GhostButton label="취소" onPress={() => router.back()} />
+            <GhostButton label="취소" onPress={() => goBackOrHome("/")} />
             <PrimaryButton label="제안하기" onPress={submit} style={{ flex: 1 }} />
           </View>
         </ScrollView>

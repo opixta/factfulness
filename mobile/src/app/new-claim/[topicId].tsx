@@ -1,4 +1,6 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { type Href, useLocalSearchParams } from "expo-router";
+
+import { goBackOrHome } from "@/navigation/goBackOrHome";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -27,7 +29,7 @@ export default function NewClaimScreen() {
   const submit = () => {
     requireAuth(() => {
     void Promise.resolve(repo.proposeClaim(topicId, { text, reason })).then((claim) => {
-      if (claim) router.back();
+      if (claim) goBackOrHome(`/topic/${topicId}` as Href);
     });
     });
   };
@@ -46,7 +48,10 @@ export default function NewClaimScreen() {
           <Field label="명제 문장" value={text} onChangeText={setText} multiline />
           <Field label="제안 이유 (선택)" value={reason} onChangeText={setReason} multiline />
           <View style={styles.actions}>
-            <GhostButton label="취소" onPress={() => router.back()} />
+            <GhostButton
+              label="취소"
+              onPress={() => goBackOrHome(`/topic/${topicId}` as Href)}
+            />
             <PrimaryButton label="제안하기" onPress={submit} style={{ flex: 1 }} />
           </View>
         </ScrollView>

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { goBackOrHome } from "@/navigation/goBackOrHome";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -27,7 +27,7 @@ export default function OnboardingNicknameScreen() {
       setError(err);
       return;
     }
-    router.back();
+    goBackOrHome("/");
   };
 
   return (

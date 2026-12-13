@@ -15,6 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 
+import { WebContentWidth } from "@/components/WebContentWidth";
 import { FactfulnessProvider } from "@/context/FactfulnessContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { UserProfileProvider } from "@/context/UserProfileContext";
@@ -50,6 +51,7 @@ export default function RootLayout() {
     <AuthProvider>
     <FactfulnessProvider>
       <UserProfileProvider>
+        <WebContentWidth style={{ flex: 1 }}>
         <StatusBar style="dark" />
         <Stack
         screenOptions={{
@@ -89,6 +91,7 @@ export default function RootLayout() {
           options={{ title: "오픈소스 고지", headerBackTitle: "뒤로" }}
         />
       </Stack>
+        </WebContentWidth>
       </UserProfileProvider>
     </FactfulnessProvider>
     </AuthProvider>

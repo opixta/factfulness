@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "@/lib/persistentStorage";
 
 import { isApiMode, isSupabaseAuthEnabled } from "@/api/config";
 import { setDevProfileGetter } from "@/auth/devProfileBridge";

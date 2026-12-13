@@ -7,6 +7,7 @@ import { GhostButton, PrimaryButton } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { useFactfulness } from "@/context/FactfulnessContext";
 import { syncPushTokenWithApi } from "@/notifications/syncPushToken";
+import { isPushSupported } from "@/platform/isPushSupported";
 import { Colors, Fonts, Spacing } from "@/theme/brand";
 
 export default function SettingsScreen() {
@@ -41,8 +42,9 @@ export default function SettingsScreen() {
             <View style={styles.copy}>
               <Text style={styles.label}>판정 변경 알림</Text>
               <Text style={styles.hint}>
-                참여한 명제의 Fact/Lie 판정이 바뀔 때 푸시 알림을 받습니다. (기기 알림
-                권한이 필요합니다.)
+                {isPushSupported()
+                  ? "참여한 명제의 Fact/Lie 판정이 바뀔 때 푸시 알림을 받습니다. (기기 알림 권한이 필요합니다.)"
+                  : "웹에서는 푸시 알림이 지원되지 않습니다. 판정 변경 시 서버 알림 설정만 저장됩니다(추후 웹 푸시 예정)."}
               </Text>
             </View>
             <Switch

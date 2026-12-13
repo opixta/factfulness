@@ -25,6 +25,24 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Web (react-native-web)
+
+The same Expo app runs in the browser via **react-native-web** (no separate Next.js app).
+
+```bash
+cd mobile
+npm install
+cp .env.example .env   # optional: EXPO_PUBLIC_API_URL=http://127.0.0.1:8000
+npm run web            # or: npx expo start --web
+```
+
+- Dev server: **http://localhost:8081** (ensure backend `CORS_ORIGINS` includes this origin — see `backend/.env.example`).
+- Static export: `npm run export:web` → `dist/`
+- Desktop layout: content is centered with a max width (~720px).
+- File evidence in API mode uses the browser file picker + presigned PUT.
+- Supabase sessions persist in **localStorage** on web.
+- **Push:** web does not register Expo push tokens; the settings toggle still syncs notification prefs to the API.
+
 ## Backend API mode (optional)
 
 By default the app uses **offline local storage** with seed data (`LocalFactfulnessRepository`). To use the FastAPI backend:

@@ -39,6 +39,7 @@ def search_fulltext_hits(
         return [], None
     if offset < 0:
         offset = 0
+    fetch_cap = min(150, max(limit + offset + 10, limit * 5))
 
     allowed = set(types or ["topic", "claim", "evidence", "comment", "consensus"])
     tsq = _ts_query(db, normalized)
@@ -49,7 +50,7 @@ def search_fulltext_hits(
             db.query(Topic)
             .filter(Topic.hidden_at.is_(None), Topic.search_tsv.op("@@")(tsq))
             .order_by(Topic.updated_at.desc())
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         for t in topics:
@@ -78,7 +79,7 @@ def search_fulltext_hits(
                 Claim.search_tsv.op("@@")(tsq),
             )
             .order_by(Claim.created_at.desc())
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         for claim, topic in claims:
@@ -111,7 +112,7 @@ def search_fulltext_hits(
                 Evidence.search_tsv.op("@@")(tsq),
             )
             .order_by(Evidence.created_at.desc())
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         for ev, claim in rows:
@@ -141,7 +142,7 @@ def search_fulltext_hits(
                 Comment.search_tsv.op("@@")(tsq),
             )
             .order_by(Comment.created_at.desc())
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         for cm, claim in rows:
@@ -171,7 +172,7 @@ def search_fulltext_hits(
                 ClaimConsensusSummary.search_tsv.op("@@")(tsq),
             )
             .order_by(ClaimConsensusSummary.updated_at.desc())
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         for summary, claim in rows:
@@ -197,7 +198,7 @@ def search_fulltext_hits(
             db.query(Claim, Topic)
             .join(Topic, Topic.id == Claim.topic_id)
             .filter(Claim.hidden_at.is_(None), Claim.text.ilike(pattern, escape="\\"))
-            .limit(limit)
+            .limit(fetch_cap)
             .all()
         )
         seen = {h.claimId for h in hits if h.claimId}

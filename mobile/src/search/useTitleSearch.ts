@@ -7,7 +7,7 @@ import {
   ApiFactfulnessRepository,
   isApiRepository,
 } from "@/repository/ApiRepository";
-import { searchTopicsAndClaims, type TitleSearchHit } from "@/search/titleSearch";
+import { fullTextSearch, type FullSearchHit } from "@/search/fullSearch";
 
 import { TITLE_SEARCH_DEBOUNCE_MS } from "@/search/searchConstants";
 
@@ -16,17 +16,20 @@ const DEBOUNCE_MS = TITLE_SEARCH_DEBOUNCE_MS;
 export type TitleSearchState = {
   searching: boolean;
   loading: boolean;
-  hits: TitleSearchHit[];
+  hits: FullSearchHit[];
   error: string | null;
   hasMore: boolean;
   retry: () => void;
   loadMore: () => void;
 };
 
-export function useTitleSearch(query: string): TitleSearchState {
+export function useTitleSearch(
+  query: string,
+  filters?: { verdict?: string },
+): TitleSearchState {
   const { repo } = useFactfulness();
   const [loading, setLoading] = useState(false);
-  const [hits, setHits] = useState<TitleSearchHit[]>([]);
+  const [hits, setHits] = useState<FullSearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -43,16 +46,16 @@ export function useTitleSearch(query: string): TitleSearchState {
   }, [trimmed]);
 
   const runLocalSearch = useCallback(() => {
-    const topics = repo.getTopics();
-    const claimsByTopic: Record<string, ReturnType<typeof repo.getClaims>> = {};
-    for (const t of topics) {
-      claimsByTopic[t.id] = repo.getClaims(t.id);
-    }
-    setHits(searchTopicsAndClaims(topics, claimsByTopic, debouncedQuery));
+    const data = repo.getData();
+    setHits(
+      fullTextSearch(data, debouncedQuery, {
+        verdict: filters?.verdict,
+      }),
+    );
     setError(null);
     setNextCursor(null);
     setLoading(false);
-  }, [repo, debouncedQuery]);
+  }, [repo, debouncedQuery, filters?.verdict]);
 
   const fetchApi = useCallback(
     async (cursor: string | null, append: boolean) => {
@@ -66,7 +69,11 @@ export function useTitleSearch(query: string): TitleSearchState {
       try {
         const page = await (repo as ApiFactfulnessRepository).searchTitles(
           debouncedQuery,
-          { cursor, signal: controller.signal },
+          {
+            cursor,
+            signal: controller.signal,
+            verdict: filters?.verdict,
+          },
         );
         if (gen !== requestGen.current) return;
         setHits((prev) => (append ? [...prev, ...page.hits] : page.hits));
@@ -86,7 +93,7 @@ export function useTitleSearch(query: string): TitleSearchState {
         if (gen === requestGen.current) setLoading(false);
       }
     },
-    [apiMode, debouncedQuery, repo],
+    [apiMode, debouncedQuery, filters?.verdict, repo],
   );
 
   useEffect(() => {
@@ -110,7 +117,7 @@ export function useTitleSearch(query: string): TitleSearchState {
     if (!searching) return;
     if (apiMode) void fetchApi(null, false);
     else runLocalSearch();
-  }, [apiMode, debouncedQuery, fetchApi, runLocalSearch, searching]);
+  }, [apiMode, fetchApi, runLocalSearch, searching]);
 
   const loadMore = useCallback(() => {
     if (!apiMode || !nextCursor || loading) return;

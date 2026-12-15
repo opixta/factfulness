@@ -1,5 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import Head from "expo-router/head";
 import { useCallback, useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -12,6 +13,8 @@ import {
   View,
 } from "react-native";
 
+import { publicWebBaseUrl } from "@/api/config";
+import { ClaimWikiSections } from "@/components/ClaimWikiSections";
 import { LinkedText } from "@/components/LinkedText";
 import { EvidenceLinkPreview } from "@/components/EvidenceLinkPreview";
 import { Card, Screen } from "@/components/layout";
@@ -22,6 +25,11 @@ import { GhostButton, PrimaryButton } from "@/components/ui";
 import { pickEvidenceFile } from "@/evidence/pickEvidenceFile";
 import { useRequireAuthForWrite } from "@/auth/useRequireAuthForWrite";
 import { useClaimScores, useFactfulness } from "@/context/FactfulnessContext";
+import { useUserProfile } from "@/context/UserProfileContext";
+import {
+  buildClaimReviewJsonLd,
+  buildClaimReviewMeta,
+} from "@/seo/claimReviewSeo";
 import {
   findBannedWord,
   isCommentAllowed,
@@ -38,9 +46,11 @@ import { Colors, Fonts, Radius, Spacing } from "@/theme/brand";
 export default function ClaimScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { repo, refresh, apiMode } = useFactfulness();
+  const { profile } = useUserProfile();
   const requireAuth = useRequireAuthForWrite();
   const scores = useClaimScores(id);
   const found = repo.findClaim(id);
+  const [wikiTick, setWikiTick] = useState(0);
 
   const [evTitle, setEvTitle] = useState("");
   const [evUrl, setEvUrl] = useState("");
@@ -67,8 +77,11 @@ export default function ClaimScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (apiMode) refresh();
-    }, [apiMode, refresh]),
+      if (apiMode) {
+        refresh();
+        void Promise.resolve(repo.loadClaimWiki(id)).then(() => setWikiTick((n) => n + 1));
+      }
+    }, [apiMode, refresh, repo, id]),
   );
 
   useEffect(() => {
@@ -78,6 +91,27 @@ export default function ClaimScreen() {
     const timer = setInterval(() => refresh(), 2500);
     return () => clearInterval(timer);
   }, [apiMode, evidence, refresh]);
+
+  const topic = repo.getTopic(found.topicId);
+  const consensus = repo.getConsensus(id);
+  const revisions = repo.getConsensusRevisions(id);
+  const verdictHistory = repo.getVerdictHistory(id);
+  const nicknameReady = !apiMode || Boolean(profile?.nicknameConfirmed);
+  void wikiTick;
+
+  const seoMeta =
+    topic &&
+    buildClaimReviewMeta({
+      claim,
+      topicTitle: topic.title,
+      fact,
+      evidence,
+      webBaseUrl: publicWebBaseUrl(),
+    });
+  const seoJsonLd = seoMeta ? buildClaimReviewJsonLd(seoMeta, publicWebBaseUrl()) : null;
+  const canonical = seoMeta
+    ? `${publicWebBaseUrl()}${seoMeta.canonicalPath}`
+    : undefined;
 
   const gateText = fact.gatePassed
     ? "조건 C1–C4를 충족해 Fact/Lie 점수에 반영되고 있습니다."
@@ -154,6 +188,22 @@ export default function ClaimScreen() {
 
   return (
     <Screen>
+      {seoMeta && canonical ? (
+        <Head>
+          <title>{seoMeta.title}</title>
+          <meta name="description" content={seoMeta.description} />
+          <link rel="canonical" href={canonical} />
+          <meta property="og:title" content={seoMeta.title} />
+          <meta property="og:description" content={seoMeta.description} />
+          <meta property="og:url" content={canonical} />
+          {seoJsonLd ? (
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(seoJsonLd) }}
+            />
+          ) : null}
+        </Head>
+      ) : null}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -193,6 +243,22 @@ export default function ClaimScreen() {
             <Text style={[styles.gate, fact.gatePassed && styles.gatePass]}>{gateText}</Text>
             <Text style={styles.factDetail}>{factLabel(fact)} · 가중치 T{fact.wTrue} / F{fact.wFalse}</Text>
           </View>
+
+          <ClaimWikiSections
+            claimId={id}
+            consensus={consensus}
+            revisions={revisions}
+            verdictHistory={verdictHistory}
+            nicknameReady={nicknameReady}
+            onSaveConsensus={(body, baseRevision) =>
+              void Promise.resolve(repo.updateConsensus(id, body, baseRevision))
+            }
+            onReportConsensus={() =>
+              void Promise.resolve(
+                repo.reportContent({ targetType: "consensus", targetId: id }),
+              )
+            }
+          />
 
           <Text style={styles.sectionTitle}>증거 자료</Text>
           <Text style={styles.sectionSub}>출처가 있는 자료만 팩트 점수에 반영됩니다.</Text>

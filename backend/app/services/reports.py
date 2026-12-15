@@ -70,4 +70,8 @@ def _apply_auto_hide(db: Session, target_type: str, target_id: uuid.UUID) -> boo
             return bool(row and row.hidden_at)
         row.hidden_at = now
         return True
+    if target_type == "consensus":
+        from app.services.consensus import hide_consensus
+
+        return hide_consensus(db, target_id)
     return False

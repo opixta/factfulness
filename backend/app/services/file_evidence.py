@@ -133,7 +133,12 @@ def process_uploaded_file(db: Session, evidence_id: uuid.UUID) -> Evidence:
         row.quarantine_file_key = None
         row.scan_status = "clean"
 
-    score = recompute_claim(db, row.claim_id)
+    recompute_claim(
+        db,
+        row.claim_id,
+        trigger_event="evidence_added",
+        trigger_evidence_id=row.id,
+    )
     claim = db.get(Claim, row.claim_id)
     if claim:
         touch_topic_activity(db, claim.topic_id)

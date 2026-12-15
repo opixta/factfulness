@@ -1,12 +1,22 @@
 import AsyncStorage from "@/lib/persistentStorage";
 
 import { cloneSeedData, migrateAppData } from "@/data/seed";
-import type { AppData, Claim, Comment, Evidence, Topic } from "@/data/types";
+import type {
+  AppData,
+  Claim,
+  ClaimConsensus,
+  Comment,
+  ConsensusRevision,
+  Evidence,
+  Topic,
+  VerdictHistoryEntry,
+} from "@/data/types";
 import { STORAGE_KEY } from "@/data/types";
 import type { FactfulnessRepository } from "@/repository/types";
 import { uid } from "@/repository/types";
 import {
   appendClaimScoreHistory,
+  appendVerdictHistory,
   touchTopicActivity,
 } from "@/repository/metrics";
 import { isCommentAllowed } from "@/moderation/bannedWords";
@@ -74,14 +84,25 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     }, 300);
   }
 
-  private snapshotClaim(claimId: string, topicId: string): void {
+  private snapshotClaim(
+    claimId: string,
+    _topicId: string,
+    opts?: { triggerEvent?: string; triggerEvidenceId?: string },
+  ): void {
     const claim = this.findClaim(claimId)?.claim;
     if (claim) {
-      appendClaimScoreHistory(
+      const entry = appendClaimScoreHistory(
         this.data,
         claimId,
         claim,
         this.getEvidence(claimId),
+      );
+      appendVerdictHistory(
+        this.data,
+        claimId,
+        entry,
+        opts?.triggerEvent ?? "recompute",
+        opts?.triggerEvidenceId,
       );
     }
   }
@@ -131,6 +152,10 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     return (this.data.comments[claimId] ?? []).filter((c) => !c.hiddenAt);
   }
 
+  loadClaimWiki(_claimId: string): void {
+    // Local seed / persist already holds wiki fields.
+  }
+
   proposeTopic(input: {
     title: string;
     summary: string;
@@ -161,12 +186,7 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     this.data.comments[cid] = [];
     this.data.topicParticipantUserIds[tid] = [];
     touchTopicActivity(this.data, tid, this.actorUserId);
-    appendClaimScoreHistory(
-      this.data,
-      cid,
-      this.data.claims[tid][0],
-      [],
-    );
+    this.snapshotClaim(cid, tid, { triggerEvent: "claim_created" });
     this.notify();
     return topic;
   }
@@ -190,9 +210,70 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     this.data.evidence[cid] = [];
     this.data.comments[cid] = [];
     touchTopicActivity(this.data, topicId, this.actorUserId);
-    appendClaimScoreHistory(this.data, cid, claim, []);
+    this.snapshotClaim(cid, topicId, { triggerEvent: "claim_created" });
     this.notify();
     return claim;
+  }
+
+  getVerdictHistory(claimId: string): VerdictHistoryEntry[] {
+    return this.data.claimVerdictHistory?.[claimId] ?? [];
+  }
+
+  getConsensus(claimId: string): ClaimConsensus | undefined {
+    const row = this.data.claimConsensus?.[claimId];
+    if (row?.hiddenAt) return undefined;
+    return row;
+  }
+
+  getConsensusRevisions(claimId: string): ConsensusRevision[] {
+    return this.data.claimConsensusRevisions?.[claimId] ?? [];
+  }
+
+  updateConsensus(
+    claimId: string,
+    body: string,
+    baseRevision: number,
+  ): ClaimConsensus {
+    if (!isCommentAllowed(body)) {
+      throw new Error("COMMENT_BANNED");
+    }
+    const text = body.trim();
+    if (!text || text.length > 1000) {
+      throw new Error("CONSENSUS_INVALID_LENGTH");
+    }
+    if (!this.data.claimConsensus) this.data.claimConsensus = {};
+    if (!this.data.claimConsensusRevisions) this.data.claimConsensusRevisions = {};
+    const existing = this.data.claimConsensus[claimId];
+    const now = new Date().toISOString();
+    if (existing) {
+      if (existing.hiddenAt) throw new Error("NOT_FOUND");
+      if (existing.revision !== baseRevision) throw new Error("CONSENSUS_REVISION_STALE");
+      existing.body = text;
+      existing.revision += 1;
+      existing.authorDisplayName = this.actorNickname;
+      existing.updatedAt = now;
+    } else {
+      if (baseRevision !== 0) throw new Error("CONSENSUS_REVISION_STALE");
+      this.data.claimConsensus[claimId] = {
+        body: text,
+        revision: 1,
+        authorDisplayName: this.actorNickname,
+        updatedAt: now,
+      };
+    }
+    const row = this.data.claimConsensus[claimId]!;
+    if (!this.data.claimConsensusRevisions[claimId]) {
+      this.data.claimConsensusRevisions[claimId] = [];
+    }
+    this.data.claimConsensusRevisions[claimId].unshift({
+      revision: row.revision,
+      body: text,
+      authorDisplayName: this.actorNickname,
+      baseRevision,
+      createdAt: now,
+    });
+    this.notify();
+    return row;
   }
 
   castVote(claimId: string, value: "true" | "false"): void {
@@ -206,7 +287,7 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     if (value === "false") claim.votesFalse += 1;
     claim.userVote = value;
     this.bumpTopic(claimId);
-    this.snapshotClaim(claimId, found.topicId);
+    this.snapshotClaim(claimId, found.topicId, { triggerEvent: "vote" });
     this.notify();
   }
 
@@ -218,7 +299,10 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     if (item && canEndorseTrustEvidence(item)) {
       item.trust += 1;
       this.bumpTopic(claimId);
-      this.snapshotClaim(claimId, found.topicId);
+      this.snapshotClaim(claimId, found.topicId, {
+        triggerEvent: "trust",
+        triggerEvidenceId: evidenceId,
+      });
       this.notify();
     }
   }
@@ -244,7 +328,10 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
     this.data.evidence[claimId].unshift(item);
     if (found) {
       this.bumpTopic(claimId);
-      this.snapshotClaim(claimId, found.topicId);
+      this.snapshotClaim(claimId, found.topicId, {
+        triggerEvent: "evidence_added",
+        triggerEvidenceId: item.id,
+      });
     }
     this.notify();
     return item;
@@ -340,6 +427,12 @@ export class LocalFactfulnessRepository implements FactfulnessRepository {
       const comment = (this.data.comments[claimId] ?? []).find((c) => c.id === targetId);
       if (!comment || comment.hiddenAt) return Boolean(comment?.hiddenAt);
       comment.hiddenAt = now;
+      return true;
+    }
+    if (targetType === "consensus") {
+      const summary = this.data.claimConsensus?.[targetId];
+      if (!summary || summary.hiddenAt) return Boolean(summary?.hiddenAt);
+      summary.hiddenAt = now;
       return true;
     }
     return false;

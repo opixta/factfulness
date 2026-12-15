@@ -1,5 +1,6 @@
 import type { AppData, Evidence } from "./types";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/config/notifications";
+import { RULE_VERSION } from "@/scoring/config";
 import { simulateLinkPreview } from "@/linkPreview/simulatePreview";
 
 function withUrlPreview(item: Evidence): Evidence {
@@ -197,6 +198,144 @@ export const seedData: AppData = {
     t2: seedParticipantIds("t2", 76),
   },
   claimScoreHistory: {},
+  claimVerdictHistory: {
+    c1: [
+      {
+        id: "vh_c1_0",
+        previousVerdict: null,
+        newVerdict: "pending",
+        opinionPct: 50,
+        votesTrue: 0,
+        votesFalse: 0,
+        factPct: null,
+        wTrue: 0,
+        wFalse: 0,
+        eligibleTrue: 0,
+        eligibleFalse: 0,
+        gatePassed: false,
+        ruleVersion: RULE_VERSION,
+        triggerEvent: "claim_created",
+        computedAt: isoDaysAgo(12),
+      },
+      {
+        id: "vh_c1_1",
+        previousVerdict: "pending",
+        newVerdict: "lie",
+        opinionPct: 38,
+        votesTrue: 41,
+        votesFalse: 67,
+        factPct: 12,
+        wTrue: 1,
+        wFalse: 4,
+        eligibleTrue: 0,
+        eligibleFalse: 1,
+        gatePassed: true,
+        ruleVersion: RULE_VERSION,
+        triggerEvent: "evidence_added",
+        triggerEvidenceId: "e1",
+        computedAt: isoHoursAgo(8),
+      },
+    ],
+    c2: [
+      {
+        id: "vh_c2_0",
+        previousVerdict: null,
+        newVerdict: "pending",
+        opinionPct: 50,
+        votesTrue: 0,
+        votesFalse: 0,
+        factPct: null,
+        wTrue: 0,
+        wFalse: 0,
+        eligibleTrue: 0,
+        eligibleFalse: 0,
+        gatePassed: false,
+        ruleVersion: RULE_VERSION,
+        triggerEvent: "claim_created",
+        computedAt: isoDaysAgo(11),
+      },
+      {
+        id: "vh_c2_1",
+        previousVerdict: "pending",
+        newVerdict: "fact",
+        opinionPct: 57,
+        votesTrue: 38,
+        votesFalse: 29,
+        factPct: 71,
+        wTrue: 3,
+        wFalse: 1,
+        eligibleTrue: 2,
+        eligibleFalse: 0,
+        gatePassed: true,
+        ruleVersion: RULE_VERSION,
+        triggerEvent: "evidence_added",
+        triggerEvidenceId: "e3",
+        computedAt: isoHoursAgo(6),
+      },
+    ],
+    c3: [
+      {
+        id: "vh_c3_0",
+        previousVerdict: null,
+        newVerdict: "pending",
+        opinionPct: 50,
+        votesTrue: 12,
+        votesFalse: 54,
+        factPct: null,
+        wTrue: 0,
+        wFalse: 0,
+        eligibleTrue: 0,
+        eligibleFalse: 0,
+        gatePassed: false,
+        ruleVersion: RULE_VERSION,
+        triggerEvent: "vote",
+        computedAt: isoHoursAgo(4),
+      },
+    ],
+  },
+  claimConsensus: {
+    c1: {
+      body:
+        "발전량 기준 OECD 평균 비교에서는 한국이 아직 평균에 못 미칩니다. IEA·에너지통계 수치와 ‘생산량’ 정의를 기준으로 Lie 판정이 유지됩니다.",
+      revision: 2,
+      authorDisplayName: "mira",
+      updatedAt: isoHoursAgo(3),
+    },
+    c2: {
+      body: "설비용량 지표로는 상회한다는 주장에 True 근거가 더 강합니다. 다만 ‘전력 생산량’ 주장과 혼동하지 않도록 문장을 구분해 읽어야 합니다.",
+      revision: 1,
+      authorDisplayName: "sora",
+      updatedAt: isoHoursAgo(5),
+    },
+  },
+  claimConsensusRevisions: {
+    c1: [
+      {
+        revision: 2,
+        body:
+          "발전량 기준 OECD 평균 비교에서는 한국이 아직 평균에 못 미칩니다. IEA·에너지통계 수치와 ‘생산량’ 정의를 기준으로 Lie 판정이 유지됩니다.",
+        authorDisplayName: "mira",
+        baseRevision: 1,
+        createdAt: isoHoursAgo(3),
+      },
+      {
+        revision: 1,
+        body: "초안: 발전량 기준 Lie 쪽 근거가 우세합니다.",
+        authorDisplayName: "jun",
+        baseRevision: 0,
+        createdAt: isoDaysAgo(2),
+      },
+    ],
+    c2: [
+      {
+        revision: 1,
+        body: "설비용량 지표로는 상회한다는 주장에 True 근거가 더 강합니다. 다만 ‘전력 생산량’ 주장과 혼동하지 않도록 문장을 구분해 읽어야 합니다.",
+        authorDisplayName: "sora",
+        baseRevision: 0,
+        createdAt: isoHoursAgo(5),
+      },
+    ],
+  },
   localUserId: "local_user",
   contentReports: {},
   notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
@@ -220,6 +359,14 @@ export function migrateAppData(raw: Partial<AppData> & Record<string, unknown>):
       base.topicParticipantUserIds,
     claimScoreHistory:
       (raw.claimScoreHistory as AppData["claimScoreHistory"]) ?? {},
+    claimVerdictHistory:
+      (raw.claimVerdictHistory as AppData["claimVerdictHistory"]) ??
+      base.claimVerdictHistory,
+    claimConsensus:
+      (raw.claimConsensus as AppData["claimConsensus"]) ?? base.claimConsensus,
+    claimConsensusRevisions:
+      (raw.claimConsensusRevisions as AppData["claimConsensusRevisions"]) ??
+      base.claimConsensusRevisions,
     localUserId: (raw.localUserId as string) ?? base.localUserId,
     contentReports:
       (raw.contentReports as AppData["contentReports"]) ?? {},

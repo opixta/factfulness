@@ -1,6 +1,7 @@
 import type { AppData, Evidence } from "./types";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/config/notifications";
 import { RULE_VERSION } from "@/scoring/config";
+import { exampleSeedBundle } from "@/data/seedExamples";
 import { simulateLinkPreview } from "@/linkPreview/simulatePreview";
 
 function withUrlPreview(item: Evidence): Evidence {
@@ -23,6 +24,7 @@ function seedParticipantIds(prefix: string, count: number): string[] {
 /** Seed data mirrored from web-prototype/app.js */
 export const seedData: AppData = {
   topics: [
+    ...exampleSeedBundle.topics,
     {
       id: "t1",
       title: "한국의 재생에너지 비중은 OECD 평균을 이미 넘었다",
@@ -45,6 +47,7 @@ export const seedData: AppData = {
     },
   ],
   claims: {
+    ...exampleSeedBundle.claims,
     t1: [
       {
         id: "c1",
@@ -75,6 +78,7 @@ export const seedData: AppData = {
     ],
   },
   evidence: {
+    ...exampleSeedBundle.evidence,
     c1: [
       withUrlPreview({
         id: "e1",
@@ -157,6 +161,7 @@ export const seedData: AppData = {
     ],
   },
   comments: {
+    ...exampleSeedBundle.comments,
     c1: [
       {
         id: "cm1",
@@ -194,11 +199,13 @@ export const seedData: AppData = {
     ],
   },
   topicParticipantUserIds: {
+    ...exampleSeedBundle.topicParticipantUserIds,
     t1: seedParticipantIds("t1", 128),
     t2: seedParticipantIds("t2", 76),
   },
   claimScoreHistory: {},
   claimVerdictHistory: {
+    ...exampleSeedBundle.claimVerdictHistory,
     c1: [
       {
         id: "vh_c1_0",
@@ -294,6 +301,7 @@ export const seedData: AppData = {
     ],
   },
   claimConsensus: {
+    ...exampleSeedBundle.claimConsensus,
     c1: {
       body:
         "발전량 기준 OECD 평균 비교에서는 한국이 아직 평균에 못 미칩니다. IEA·에너지통계 수치와 ‘생산량’ 정의를 기준으로 Lie 판정이 유지됩니다.",
@@ -309,6 +317,7 @@ export const seedData: AppData = {
     },
   },
   claimConsensusRevisions: {
+    ...exampleSeedBundle.claimConsensusRevisions,
     c1: [
       {
         revision: 2,

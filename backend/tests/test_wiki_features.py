@@ -69,6 +69,7 @@ def test_consensus_report_auto_hide(client, db_session):
         nickname_confirmed_at=datetime.now(timezone.utc),
     )
     db_session.add(editor)
+    db_session.flush()
     db_session.add(
         ClaimConsensusSummary(
             claim_id=claim_id,

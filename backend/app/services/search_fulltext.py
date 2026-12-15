@@ -26,16 +26,19 @@ def search_fulltext_hits(
     query: str,
     *,
     limit: int = 30,
+    offset: int = 0,
     types: list[str] | None = None,
     verdict: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
-) -> list[SearchHitOut]:
+) -> tuple[list[SearchHitOut], str | None]:
     if limit < 1 or limit > 50:
         limit = 30
     normalized = normalize_search_query(query)
     if not normalized:
-        return []
+        return [], None
+    if offset < 0:
+        offset = 0
 
     allowed = set(types or ["topic", "claim", "evidence", "comment", "consensus"])
     tsq = _ts_query(db, normalized)
@@ -213,4 +216,7 @@ def search_fulltext_hits(
             )
 
     hits.sort(key=lambda h: h.occurredAt or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-    return hits[:limit]
+    page = hits[offset : offset + limit]
+    next_offset = offset + limit
+    next_cursor = f"offset:{next_offset}" if next_offset < len(hits) else None
+    return page, next_cursor

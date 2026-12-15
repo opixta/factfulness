@@ -46,5 +46,7 @@ class Settings(BaseSettings):
     push_sender: str = "fake"
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
 
+    public_web_base_url: str = "http://localhost:8081"
+
 
 settings = Settings()

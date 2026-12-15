@@ -18,15 +18,16 @@ import { useFactfulness } from "@/context/FactfulnessContext";
 import { factScore } from "@/scoring";
 import { evidenceInputsFromList } from "@/scoring/evidenceInput";
 import { useTitleSearch } from "@/search/useTitleSearch";
-import type { TitleSearchHit } from "@/search/titleSearch";
+import type { FullSearchHit } from "@/search/fullSearch";
 import { Colors, Fonts, Radius, Spacing } from "@/theme/brand";
 
 export default function HomeScreen() {
   const { repo } = useFactfulness();
   const [searchQuery, setSearchQuery] = useState("");
+  const [verdictFilter, setVerdictFilter] = useState<string | undefined>();
   const topics = repo.getTopics();
   const { searching, loading, hits, error, retry, loadMore, hasMore } =
-    useTitleSearch(searchQuery);
+    useTitleSearch(searchQuery, { verdict: verdictFilter });
 
   const claimsByTopic = useMemo(() => {
     const map: Record<string, ReturnType<typeof repo.getClaims>> = {};
@@ -36,16 +37,18 @@ export default function HomeScreen() {
     return map;
   }, [repo, topics]);
 
-  const listData: TitleSearchHit[] = searching
+  const listData: FullSearchHit[] = searching
     ? hits
-    : topics.map((t) => ({ topic: t }));
+    : topics.map((t) => ({ type: "topic", topic: t, title: t.title }));
 
   return (
     <Screen>
       <FlatList
         data={listData}
         keyExtractor={(item, index) =>
-          item.claim ? `claim-${item.claim.id}` : `topic-${item.topic.id}-${index}`
+          item.claim
+            ? `${item.type}-${item.claim.id}-${item.evidence?.id ?? item.comment?.id ?? index}`
+            : `topic-${item.topic.id}-${index}`
         }
         contentContainerStyle={styles.list}
         onEndReached={() => {
@@ -75,7 +78,7 @@ export default function HomeScreen() {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="토픽·명제 제목 검색"
+              placeholder="토픽·명제·증거·댓글·합의 요약 검색"
               placeholderTextColor={Colors.inkSoft}
               style={styles.searchInput}
               autoCapitalize="none"
@@ -88,6 +91,27 @@ export default function HomeScreen() {
               <View style={styles.searchErrorRow}>
                 <Text style={styles.searchErrorText}>{error}</Text>
                 <GhostButton label="다시 시도" onPress={retry} />
+              </View>
+            ) : null}
+            {searching ? (
+              <View style={styles.filterRow}>
+                {[
+                  { id: undefined, label: "전체" },
+                  { id: "fact", label: "Fact" },
+                  { id: "lie", label: "Lie" },
+                  { id: "pending", label: "Pending" },
+                ].map((f) => (
+                  <Pressable
+                    key={f.label}
+                    onPress={() => setVerdictFilter(f.id)}
+                    style={[
+                      styles.filterChip,
+                      verdictFilter === f.id && styles.filterChipActive,
+                    ]}
+                  >
+                    <Text style={styles.filterChipText}>{f.label}</Text>
+                  </Pressable>
+                ))}
               </View>
             ) : null}
             {searching && !loading && !error && hits.length === 0 ? (
@@ -109,11 +133,21 @@ export default function HomeScreen() {
             else router.push(`/topic/${t.id}`);
           };
 
+          const hitLabels: Record<FullSearchHit["type"], string> = {
+            topic: "토픽",
+            claim: "명제",
+            evidence: "증거",
+            comment: "댓글",
+            consensus: "합의 요약",
+          };
+
           return (
             <Pressable onPress={onPress}>
               <Card>
-                {searching && claim ? (
-                  <Text style={styles.searchHitLabel}>명제 · {t.title}</Text>
+                {searching ? (
+                  <Text style={styles.searchHitLabel}>
+                    {hitLabels[item.type]} · {t.title}
+                  </Text>
                 ) : null}
                 <View style={styles.metaRow}>
                   {topicDisplayTags(t).map((tag) => (
@@ -123,7 +157,14 @@ export default function HomeScreen() {
                 <Text style={styles.metaText}>
                   {t.participants}명 참여 · 업데이트 {topicUpdatedLabel(t)}
                 </Text>
-                <Text style={styles.topicTitle}>{claim ? claim.text : t.title}</Text>
+                <Text style={styles.topicTitle}>
+                  {item.title || (claim ? claim.text : t.title)}
+                </Text>
+                {searching && item.snippet ? (
+                  <Text style={styles.summary} numberOfLines={2}>
+                    {item.snippet}
+                  </Text>
+                ) : null}
                 {!claim ? (
                   <Text style={styles.summary} numberOfLines={3}>
                     {t.summary}
@@ -217,6 +258,16 @@ const styles = StyleSheet.create({
     color: Colors.teal,
     marginBottom: 6,
   },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: Spacing.sm },
+  filterChip: {
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  filterChipActive: { backgroundColor: Colors.tealPale, borderColor: Colors.teal },
+  filterChipText: { fontFamily: Fonts.uiMedium, fontSize: 12, color: Colors.ink },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 6 },
   metaText: {
     fontFamily: Fonts.ui,

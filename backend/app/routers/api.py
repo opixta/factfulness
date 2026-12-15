@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -10,6 +11,9 @@ from app.models import Claim, Comment, Evidence, EvidenceTrust, Topic, Vote
 from app.schemas.dto import (
     ClaimDetailOut,
     CommentIn,
+    ConsensusIn,
+    ConsensusOut,
+    ConsensusRevisionOut,
     ContentReportIn,
     EvidenceIn,
     FileEvidenceUploadIn,
@@ -17,6 +21,7 @@ from app.schemas.dto import (
     ProposeTopicIn,
     TopicDetailOut,
     TopicListItem,
+    VerdictHistoryOut,
     VoteIn,
 )
 from app.services.file_evidence import (
@@ -29,8 +34,12 @@ from app.services.bootstrap import build_bootstrap
 from app.services.link_enrichment import build_wayback_archive_url, site_name_from_url
 from app.services.recompute import recompute_claim, touch_topic_activity
 from app.services.reports import report_content
+from app.services.consensus import get_consensus, list_revisions, upsert_consensus
 from app.services.search_content import search_title_hits
+from app.services.search_fulltext import search_fulltext_hits
 from app.services.serialize import claim_detail, claim_summary, topic_detail, topic_list_item
+from app.services.verdict_history import list_verdict_history
+from app.services.wiki_serializers import consensus_dto, consensus_revision_dto, verdict_history_dto
 
 router = APIRouter()
 
@@ -72,7 +81,7 @@ def create_topic(
     db.add(topic)
     db.add(claim)
     db.flush()
-    recompute_claim(db, cid)
+    recompute_claim(db, cid, trigger_event="claim_created")
     touch_topic_activity(db, tid)
     db.commit()
     uid = auth.user.id
@@ -102,7 +111,7 @@ def create_claim(
     )
     db.add(claim)
     db.flush()
-    recompute_claim(db, cid)
+    recompute_claim(db, cid, trigger_event="claim_created")
     touch_topic_activity(db, topic_id)
     db.commit()
     return {"claim": claim_summary(db, claim, auth.user.id)}
@@ -119,6 +128,60 @@ def get_claim(
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     uid = optional.user.id if optional else None
     return claim_detail(db, claim, uid)
+
+
+@router.get("/claims/{claim_id}/verdict-history", response_model=dict)
+def get_verdict_history(
+    claim_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    claim = db.get(Claim, claim_id)
+    if not claim or claim.hidden_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    rows = list_verdict_history(db, claim_id)
+    return {"history": [verdict_history_dto(r).model_dump(mode="json") for r in rows]}
+
+
+@router.get("/claims/{claim_id}/consensus")
+def get_claim_consensus(
+    claim_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    claim = db.get(Claim, claim_id)
+    if not claim or claim.hidden_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    row = get_consensus(db, claim_id)
+    if not row:
+        return {"consensus": None}
+    return {"consensus": consensus_dto(row, row.author).model_dump(mode="json")}
+
+
+@router.patch("/claims/{claim_id}/consensus", response_model=ConsensusOut)
+def patch_claim_consensus(
+    claim_id: uuid.UUID,
+    body: ConsensusIn,
+    db: Session = Depends(get_db),
+    auth: CurrentUser = Depends(get_current_user),
+) -> ConsensusOut:
+    claim = db.get(Claim, claim_id)
+    if not claim or claim.hidden_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    row = upsert_consensus(db, claim, auth.user, body.body, body.baseRevision)
+    db.commit()
+    return consensus_dto(row, auth.user)
+
+
+@router.get("/claims/{claim_id}/consensus/revisions", response_model=dict)
+def get_consensus_revisions(
+    claim_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    claim = db.get(Claim, claim_id)
+    if not claim or claim.hidden_at:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    rows = list_revisions(db, claim_id)
+    out: list[ConsensusRevisionOut] = [consensus_revision_dto(r, r.author) for r in rows]
+    return {"revisions": [x.model_dump(mode="json") for x in out]}
 
 
 @router.put("/claims/{claim_id}/vote")
@@ -139,7 +202,7 @@ def cast_vote(
         vote.value = val
     else:
         db.add(Vote(claim_id=claim_id, user_id=auth.user.id, value=val))
-    score = recompute_claim(db, claim_id)
+    score = recompute_claim(db, claim_id, trigger_event="vote")
     touch_topic_activity(db, claim.topic_id)
     db.commit()
     from app.services.serialize import scores_dto
@@ -174,7 +237,12 @@ def add_evidence(
         row.archive_status = "success"
     db.add(row)
     db.flush()
-    score = recompute_claim(db, claim_id)
+    score = recompute_claim(
+        db,
+        claim_id,
+        trigger_event="evidence_added",
+        trigger_evidence_id=row.id,
+    )
     touch_topic_activity(db, claim.topic_id)
     db.commit()
     from app.services.serialize import evidence_dto
@@ -214,7 +282,8 @@ def add_comment(
             vote.value = val
         else:
             db.add(Vote(claim_id=claim_id, user_id=auth.user.id, value=val))
-    score = recompute_claim(db, claim_id)
+    trigger = "vote" if linked is not None else "recompute"
+    score = recompute_claim(db, claim_id, trigger_event=trigger)
     touch_topic_activity(db, claim.topic_id)
     db.commit()
     from app.services.serialize import comment_dto
@@ -242,7 +311,12 @@ def add_trust(
     db.add(EvidenceTrust(evidence_id=evidence_id, user_id=auth.user.id))
     claim = db.get(Claim, row.claim_id)
     assert claim
-    score = recompute_claim(db, row.claim_id)
+    score = recompute_claim(
+        db,
+        row.claim_id,
+        trigger_event="trust",
+        trigger_evidence_id=evidence_id,
+    )
     touch_topic_activity(db, claim.topic_id)
     db.commit()
     from app.services.serialize import evidence_dto
@@ -267,14 +341,37 @@ def bootstrap(
     return payload
 
 
+def _parse_iso_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 @router.get("/search")
 def search(
     q: str = "",
     limit: int = 30,
     cursor: str | None = None,
+    types: str | None = None,
+    verdict: str | None = None,
+    dateFrom: str | None = None,
+    dateTo: str | None = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    hits, next_cursor = search_title_hits(db, q, limit=limit, cursor=cursor)
+    if cursor:
+        hits, next_cursor = search_title_hits(db, q, limit=limit, cursor=cursor)
+    else:
+        type_list = [t.strip() for t in types.split(",")] if types else None
+        hits = search_fulltext_hits(
+            db,
+            q,
+            limit=limit,
+            types=type_list,
+            verdict=verdict,
+            date_from=_parse_iso_dt(dateFrom),
+            date_to=_parse_iso_dt(dateTo),
+        )
+        next_cursor = None
     return {
         "hits": [h.model_dump(mode="json") for h in hits],
         "nextCursor": next_cursor,
@@ -287,7 +384,7 @@ def content_report(
     db: Session = Depends(get_db),
     auth: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    if body.targetType not in ("topic", "claim", "comment"):
+    if body.targetType not in ("topic", "claim", "comment", "consensus"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid targetType")
     distinct, hidden = report_content(
         db,

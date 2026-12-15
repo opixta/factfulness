@@ -1,4 +1,13 @@
-import type { AppData, Claim, Comment, Evidence, Topic } from "@/data/types";
+import type {
+  AppData,
+  Claim,
+  ClaimConsensus,
+  Comment,
+  ConsensusRevision,
+  Evidence,
+  Topic,
+  VerdictHistoryEntry,
+} from "@/data/types";
 import type { NotificationPrefs } from "@/config/notifications";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/config/notifications";
 import { FactfulnessApiClient, buildAuthFromGetter } from "@/api/client";
@@ -26,7 +35,7 @@ import {
 import { MAX_EVIDENCE_FILE_BYTES } from "@/data/types";
 import type { FactfulnessRepository } from "@/repository/types";
 import type { ReportTargetType } from "@/moderation/reportKeys";
-import type { TitleSearchHit } from "@/search/titleSearch";
+import type { FullSearchHit } from "@/search/fullSearch";
 
 export type ApiRepositoryError = {
   message: string;
@@ -121,32 +130,136 @@ export class ApiFactfulnessRepository implements FactfulnessRepository {
 
   async searchTitles(
     query: string,
-    opts?: { cursor?: string | null; signal?: AbortSignal },
-  ): Promise<{ hits: TitleSearchHit[]; nextCursor: string | null }> {
+    opts?: {
+      cursor?: string | null;
+      signal?: AbortSignal;
+      verdict?: string;
+      types?: string;
+    },
+  ): Promise<{ hits: FullSearchHit[]; nextCursor: string | null }> {
     const params = new URLSearchParams({ q: query });
     if (opts?.cursor) params.set("cursor", opts.cursor);
+    if (opts?.verdict) params.set("verdict", opts.verdict);
+    if (opts?.types) params.set("types", opts.types);
     const body = await this.client.request<{
       hits: {
         type: string;
         topicId: string;
         claimId?: string | null;
+        evidenceId?: string | null;
+        commentId?: string | null;
         title: string;
+        snippet?: string | null;
+        verdict?: string | null;
+        occurredAt?: string | null;
       }[];
       nextCursor: string | null;
     }>(`/v1/search?${params.toString()}`, { signal: opts?.signal });
 
-    const hits: TitleSearchHit[] = [];
+    const hits: FullSearchHit[] = [];
     for (const row of body.hits) {
       const topic = this.getTopic(row.topicId);
       if (!topic) continue;
-      if (row.type === "claim" && row.claimId) {
-        const found = this.findClaim(row.claimId);
-        if (found) hits.push({ topic, claim: found.claim });
-      } else {
-        hits.push({ topic });
-      }
+      const found = row.claimId ? this.findClaim(row.claimId) : null;
+      const claim = found?.claim;
+      const evidence =
+        row.evidenceId && claim
+          ? (this.data.evidence[claim.id] ?? []).find((e) => e.id === row.evidenceId)
+          : undefined;
+      const comment =
+        row.commentId && claim
+          ? (this.data.comments[claim.id] ?? []).find((c) => c.id === row.commentId)
+          : undefined;
+      hits.push({
+        type: row.type as FullSearchHit["type"],
+        topic,
+        claim,
+        evidence,
+        comment,
+        title: row.title,
+        snippet: row.snippet ?? undefined,
+        verdict: row.verdict ?? undefined,
+        occurredAt: row.occurredAt ?? undefined,
+      });
     }
     return { hits, nextCursor: body.nextCursor };
+  }
+
+  getVerdictHistory(claimId: string): VerdictHistoryEntry[] {
+    return this.data.claimVerdictHistory?.[claimId] ?? [];
+  }
+
+  getConsensus(claimId: string): ClaimConsensus | undefined {
+    const row = this.data.claimConsensus?.[claimId];
+    if (row?.hiddenAt) return undefined;
+    return row;
+  }
+
+  getConsensusRevisions(claimId: string): ConsensusRevision[] {
+    return this.data.claimConsensusRevisions?.[claimId] ?? [];
+  }
+
+  async loadClaimWiki(claimId: string): Promise<void> {
+    try {
+      const [historyRes, consensusRes, revisionsRes] = await Promise.all([
+        this.client.request<{ history: VerdictHistoryEntry[] }>(
+          `/v1/claims/${claimId}/verdict-history`,
+        ),
+        this.client.request<{ consensus: ClaimConsensus | null }>(
+          `/v1/claims/${claimId}/consensus`,
+        ),
+        this.client.request<{ revisions: ConsensusRevision[] }>(
+          `/v1/claims/${claimId}/consensus/revisions`,
+        ),
+      ]);
+      if (!this.data.claimVerdictHistory) this.data.claimVerdictHistory = {};
+      if (!this.data.claimConsensus) this.data.claimConsensus = {};
+      if (!this.data.claimConsensusRevisions) this.data.claimConsensusRevisions = {};
+      this.data.claimVerdictHistory[claimId] = historyRes.history;
+      this.data.claimConsensus[claimId] = consensusRes.consensus ?? undefined;
+      this.data.claimConsensusRevisions[claimId] = revisionsRes.revisions;
+      this.notify();
+    } catch (err) {
+      this.emitError(err);
+      throw err;
+    }
+  }
+
+  updateConsensus(
+    claimId: string,
+    body: string,
+    baseRevision: number,
+  ): Promise<ClaimConsensus> {
+    return this.client
+      .request<{
+        claimId: string;
+        body: string;
+        revision: number;
+        authorDisplayName: string;
+        updatedAt: string;
+      }>(`/v1/claims/${claimId}/consensus`, {
+        method: "PATCH",
+        body: JSON.stringify({ body, baseRevision }),
+      })
+      .then(async (row) => {
+        if (!this.data.claimConsensus) this.data.claimConsensus = {};
+        this.data.claimConsensus[claimId] = {
+          body: row.body,
+          revision: row.revision,
+          authorDisplayName: row.authorDisplayName,
+          updatedAt: row.updatedAt,
+        };
+        await this.loadClaimWiki(claimId);
+        return this.data.claimConsensus[claimId]!;
+      })
+      .catch((err) => {
+        if (err instanceof ApiRequestError) {
+          if (err.status === 409) throw new Error("CONSENSUS_REVISION_STALE");
+          if (err.detail === "NICKNAME_REQUIRED") throw new Error("NICKNAME_REQUIRED");
+        }
+        this.emitError(err);
+        throw err;
+      });
   }
 
   getData(): AppData {

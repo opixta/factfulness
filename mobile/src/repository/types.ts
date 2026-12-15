@@ -1,4 +1,13 @@
-import type { AppData, Claim, Comment, Evidence, Topic } from "@/data/types";
+import type {
+  AppData,
+  Claim,
+  ClaimConsensus,
+  Comment,
+  ConsensusRevision,
+  Evidence,
+  Topic,
+  VerdictHistoryEntry,
+} from "@/data/types";
 import type { NotificationPrefs } from "@/config/notifications";
 
 export interface FactfulnessRepository {
@@ -9,6 +18,15 @@ export interface FactfulnessRepository {
   findClaim(claimId: string): { topicId: string; claim: Claim } | null;
   getEvidence(claimId: string): Evidence[];
   getComments(claimId: string): Comment[];
+  getVerdictHistory(claimId: string): VerdictHistoryEntry[];
+  getConsensus(claimId: string): ClaimConsensus | undefined;
+  getConsensusRevisions(claimId: string): ConsensusRevision[];
+  updateConsensus(
+    claimId: string,
+    body: string,
+    baseRevision: number,
+  ): ClaimConsensus | Promise<ClaimConsensus>;
+  loadClaimWiki(claimId: string): void | Promise<void>;
 
   proposeTopic(input: {
     title: string;
@@ -33,7 +51,7 @@ export interface FactfulnessRepository {
   ): Comment | Promise<Comment>;
 
   reportContent(input: {
-    targetType: "topic" | "claim" | "comment";
+    targetType: "topic" | "claim" | "comment" | "consensus";
     targetId: string;
     claimId?: string;
     reason?: string;

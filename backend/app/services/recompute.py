@@ -17,6 +17,7 @@ from app.models import (
 from app.scoring.fact_score import fact_score
 from app.scoring.opinion import opinion_score
 from app.scoring.types import EvidenceInput
+from app.services.verdict_history import maybe_record_verdict_change
 from app.services.verdict_push import notify_verdict_change
 
 
@@ -56,7 +57,13 @@ def count_votes(db: Session, claim_id: uuid.UUID) -> tuple[int, int]:
     return vt, vf
 
 
-def recompute_claim(db: Session, claim_id: uuid.UUID) -> ClaimScore:
+def recompute_claim(
+    db: Session,
+    claim_id: uuid.UUID,
+    *,
+    trigger_event: str = "recompute",
+    trigger_evidence_id: uuid.UUID | None = None,
+) -> ClaimScore:
     db.flush()
     score = db.get(ClaimScore, claim_id)
     old_status = score.fact_status if score else None
@@ -101,6 +108,14 @@ def recompute_claim(db: Session, claim_id: uuid.UUID) -> ClaimScore:
     )
     db.add(history)
     db.flush()
+    maybe_record_verdict_change(
+        db,
+        claim_id,
+        score,
+        previous_verdict=old_status,
+        trigger_event=trigger_event,
+        trigger_evidence_id=trigger_evidence_id,
+    )
     notify_verdict_change(db, claim_id, old_status, fact["status"])
     return score
 

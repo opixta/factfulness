@@ -1,4 +1,6 @@
-import type { AppData, ClaimScoreHistoryEntry } from "@/data/types";
+import { RULE_VERSION } from "@/scoring/config";
+
+import type { AppData, ClaimScoreHistoryEntry, VerdictHistoryEntry } from "@/data/types";
 import type { Claim } from "@/data/types";
 import type { Evidence } from "@/data/types";
 import { evidenceInputsFromList } from "@/scoring/evidenceInput";
@@ -39,6 +41,45 @@ export function appendClaimScoreHistory(
   }
   data.claimScoreHistory[claimId].unshift(entry);
   return entry;
+}
+
+export function appendVerdictHistory(
+  data: AppData,
+  claimId: string,
+  entry: ClaimScoreHistoryEntry,
+  triggerEvent: string,
+  triggerEvidenceId?: string,
+): VerdictHistoryEntry | null {
+  if (!data.claimVerdictHistory) {
+    data.claimVerdictHistory = {};
+  }
+  const prev = data.claimVerdictHistory[claimId]?.[0]?.newVerdict ?? null;
+  if (prev !== null && prev === entry.factStatus) {
+    return null;
+  }
+  const row: VerdictHistoryEntry = {
+    id: `vh_${claimId}_${Date.now()}`,
+    previousVerdict: prev,
+    newVerdict: entry.factStatus,
+    opinionPct: entry.opinionPct,
+    votesTrue: entry.votesTrue,
+    votesFalse: entry.votesFalse,
+    factPct: entry.factPct,
+    wTrue: entry.wTrue,
+    wFalse: entry.wFalse,
+    eligibleTrue: entry.eligibleTrue,
+    eligibleFalse: entry.eligibleFalse,
+    gatePassed: entry.gatePassed,
+    ruleVersion: entry.ruleVersion || RULE_VERSION,
+    triggerEvent,
+    triggerEvidenceId,
+    computedAt: entry.computedAt,
+  };
+  if (!data.claimVerdictHistory[claimId]) {
+    data.claimVerdictHistory[claimId] = [];
+  }
+  data.claimVerdictHistory[claimId].unshift(row);
+  return row;
 }
 
 export function recordTopicParticipant(data: AppData, topicId: string, userId: string): void {

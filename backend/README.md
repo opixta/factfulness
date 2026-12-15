@@ -134,6 +134,12 @@ cd backend && pytest -q
 
 Shared fixtures live in `fixtures/golden_evidence.json` and `fixtures/seed.json` (also used by mobile Vitest).
 
+### Wiki knowledge base migration (`e7f8a9b0c1d2`)
+
+Alembic revision adds verdict history, consensus summaries, Postgres full-text `search_tsv` columns (GIN), and enables **`pg_trgm`**. On hosted Postgres (Supabase, RDS, etc.), ensure the database role can `CREATE EXTENSION` or pre-enable `pg_trgm` in the dashboard; migration runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`.
+
+Set **`PUBLIC_WEB_BASE_URL`** to your deployed Expo web origin so `/v1/sitemap.xml` and `/v1/public/claims/{id}/claimreview` emit correct canonical URLs.
+
 ## Seed data
 
 `fixtures/seed.json` mirrors `mobile/src/data/seed.ts` slug IDs (`t1`, `c1`, …). Regenerate with:

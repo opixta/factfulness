@@ -57,6 +57,41 @@ export interface Comment {
   hiddenAt?: string;
 }
 
+export interface VerdictHistoryEntry {
+  id: string;
+  previousVerdict: string | null;
+  newVerdict: string;
+  opinionPct: number;
+  votesTrue: number;
+  votesFalse: number;
+  factPct: number | null;
+  wTrue: number;
+  wFalse: number;
+  eligibleTrue: number;
+  eligibleFalse: number;
+  gatePassed: boolean;
+  ruleVersion: string;
+  triggerEvent: string;
+  triggerEvidenceId?: string;
+  computedAt: string;
+}
+
+export interface ClaimConsensus {
+  body: string;
+  revision: number;
+  authorDisplayName: string;
+  updatedAt: string;
+  hiddenAt?: string;
+}
+
+export interface ConsensusRevision {
+  revision: number;
+  body: string;
+  authorDisplayName: string;
+  baseRevision: number;
+  createdAt: string;
+}
+
 export interface ClaimScoreHistoryEntry {
   computedAt: string;
   ruleVersion: string;
@@ -81,6 +116,9 @@ export interface AppData {
   /** Unique user ids with vote/evidence/comment/trust on a topic's claims */
   topicParticipantUserIds: Record<string, string[]>;
   claimScoreHistory: Record<string, ClaimScoreHistoryEntry[]>;
+  claimVerdictHistory: Record<string, VerdictHistoryEntry[]>;
+  claimConsensus: Record<string, ClaimConsensus | undefined>;
+  claimConsensusRevisions: Record<string, ConsensusRevision[]>;
   localUserId: string;
   /** reportKey → distinct reporter user ids (see moderation/reportKeys) */
   contentReports: Record<string, string[]>;

@@ -1,4 +1,4 @@
-export type ReportTargetType = "topic" | "claim" | "comment";
+export type ReportTargetType = "topic" | "claim" | "comment" | "consensus";
 
 export function reportKey(
   targetType: ReportTargetType,

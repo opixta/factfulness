@@ -11,7 +11,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 FACTFULNESS_NS = uuid.UUID("f47ac10b-58cc-4372-a567-0e02b2c3d479")
@@ -49,6 +49,7 @@ class Topic(Base):
     participant_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
 
     claims: Mapped[list["Claim"]] = relationship(back_populates="topic")
 
@@ -63,6 +64,7 @@ class Claim(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
 
     topic: Mapped[Topic] = relationship(back_populates="claims")
     score: Mapped["ClaimScore | None"] = relationship(back_populates="claim", uselist=False)
@@ -103,6 +105,7 @@ class Evidence(Base):
     og_image_url: Mapped[str | None] = mapped_column(Text)
     preview_status: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
 
     trust_rows: Mapped[list["EvidenceTrust"]] = relationship(back_populates="evidence")
 
@@ -129,6 +132,7 @@ class Comment(Base):
     linked_vote: Mapped[bool | None] = mapped_column(Boolean)
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
 
 
 class ClaimScore(Base):
@@ -170,6 +174,54 @@ class ClaimScoreHistory(Base):
     gate_reasons: Mapped[list] = mapped_column(JSONB, default=list)
     rule_version: Mapped[str] = mapped_column(String)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimVerdictHistory(Base):
+    __tablename__ = "claim_verdict_history"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    claim_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("claims.id"), index=True)
+    previous_verdict: Mapped[str | None] = mapped_column(String)
+    new_verdict: Mapped[str] = mapped_column(String)
+    opinion_pct: Mapped[int] = mapped_column(Integer)
+    votes_true: Mapped[int] = mapped_column(Integer)
+    votes_false: Mapped[int] = mapped_column(Integer)
+    fact_pct: Mapped[int | None] = mapped_column(Integer)
+    w_true: Mapped[int] = mapped_column(Integer)
+    w_false: Mapped[int] = mapped_column(Integer)
+    eligible_true: Mapped[int] = mapped_column(Integer)
+    eligible_false: Mapped[int] = mapped_column(Integer)
+    gate_passed: Mapped[bool] = mapped_column(Boolean)
+    rule_version: Mapped[str] = mapped_column(String)
+    trigger_event: Mapped[str] = mapped_column(String)
+    trigger_evidence_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimConsensusSummary(Base):
+    __tablename__ = "claim_consensus_summaries"
+
+    claim_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("claims.id"), primary_key=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    author: Mapped["User"] = relationship()
+
+
+class ClaimConsensusSummaryRevision(Base):
+    __tablename__ = "claim_consensus_summary_revisions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    claim_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("claims.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    base_revision: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    author: Mapped["User"] = relationship()
 
 
 class ContentReport(Base):

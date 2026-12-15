@@ -347,6 +347,15 @@ def _parse_iso_dt(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def _fulltext_offset(cursor: str | None) -> int | None:
+    if not cursor or not cursor.startswith("offset:"):
+        return None
+    try:
+        return max(0, int(cursor.split(":", 1)[1]))
+    except ValueError:
+        return 0
+
+
 @router.get("/search")
 def search(
     q: str = "",
@@ -358,20 +367,21 @@ def search(
     dateTo: str | None = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    if cursor:
+    ft_offset = _fulltext_offset(cursor)
+    if cursor is not None and ft_offset is None:
         hits, next_cursor = search_title_hits(db, q, limit=limit, cursor=cursor)
     else:
         type_list = [t.strip() for t in types.split(",")] if types else None
-        hits = search_fulltext_hits(
+        hits, next_cursor = search_fulltext_hits(
             db,
             q,
             limit=limit,
+            offset=ft_offset or 0,
             types=type_list,
             verdict=verdict,
             date_from=_parse_iso_dt(dateFrom),
             date_to=_parse_iso_dt(dateTo),
         )
-        next_cursor = None
     return {
         "hits": [h.model_dump(mode="json") for h in hits],
         "nextCursor": next_cursor,

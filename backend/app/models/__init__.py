@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    Computed,
     DateTime,
     ForeignKey,
     Integer,
@@ -49,7 +50,14 @@ class Topic(Base):
     participant_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    search_tsv: Mapped[object | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, ''))",
+            persisted=True,
+        ),
+        nullable=True,
+    )
 
     claims: Mapped[list["Claim"]] = relationship(back_populates="topic")
 
@@ -64,7 +72,11 @@ class Claim(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    search_tsv: Mapped[object | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('simple', coalesce(text, ''))", persisted=True),
+        nullable=True,
+    )
 
     topic: Mapped[Topic] = relationship(back_populates="claims")
     score: Mapped["ClaimScore | None"] = relationship(back_populates="claim", uselist=False)
@@ -105,7 +117,14 @@ class Evidence(Base):
     og_image_url: Mapped[str | None] = mapped_column(Text)
     preview_status: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    search_tsv: Mapped[object | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, ''))",
+            persisted=True,
+        ),
+        nullable=True,
+    )
 
     trust_rows: Mapped[list["EvidenceTrust"]] = relationship(back_populates="evidence")
 
@@ -132,7 +151,11 @@ class Comment(Base):
     linked_vote: Mapped[bool | None] = mapped_column(Boolean)
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    search_tsv: Mapped[object | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('simple', coalesce(body, ''))", persisted=True),
+        nullable=True,
+    )
 
 
 class ClaimScore(Base):
@@ -207,7 +230,11 @@ class ClaimConsensusSummary(Base):
     author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    search_tsv: Mapped[object | None] = mapped_column(TSVECTOR, nullable=True)
+    search_tsv: Mapped[object | None] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('simple', coalesce(body, ''))", persisted=True),
+        nullable=True,
+    )
     author: Mapped["User"] = relationship()
 
 

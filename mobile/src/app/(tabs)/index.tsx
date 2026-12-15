@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 4,
   },
-  filterChipActive: { backgroundColor: Colors.tealPale, borderColor: Colors.teal },
+  filterChipActive: { backgroundColor: Colors.paper2, borderColor: Colors.teal },
   filterChipText: { fontFamily: Fonts.uiMedium, fontSize: 12, color: Colors.ink },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 6 },
   metaText: {

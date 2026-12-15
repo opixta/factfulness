@@ -251,7 +251,7 @@ export default function ClaimScreen() {
             verdictHistory={verdictHistory}
             nicknameReady={nicknameReady}
             onSaveConsensus={(body, baseRevision) =>
-              repo.updateConsensus(id, body, baseRevision)
+              void Promise.resolve(repo.updateConsensus(id, body, baseRevision))
             }
             onReportConsensus={() =>
               void Promise.resolve(

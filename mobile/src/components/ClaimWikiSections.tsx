@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Card } from "@/components/layout";
 import { GhostButton, PrimaryButton } from "@/components/ui";
@@ -155,7 +155,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.ui,
     fontSize: 15,
     marginBottom: Spacing.sm,
-    ...(Platform.OS === "web" ? { outlineStyle: "none" as const } : {}),
   },
   meta: {
     fontFamily: Fonts.ui,

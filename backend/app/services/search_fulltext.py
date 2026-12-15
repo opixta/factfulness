@@ -69,7 +69,11 @@ def search_fulltext_hits(
         claims = (
             db.query(Claim, Topic)
             .join(Topic, Topic.id == Claim.topic_id)
-            .filter(Claim.hidden_at.is_(None), Topic.hidden_at.is_(None), Claim.search_tsv.op("@@")(tsq))
+            .filter(
+                Claim.hidden_at.is_(None),
+                Topic.hidden_at.is_(None),
+                Claim.search_tsv.op("@@")(tsq),
+            )
             .order_by(Claim.created_at.desc())
             .limit(limit)
             .all()
@@ -98,7 +102,11 @@ def search_fulltext_hits(
         rows = (
             db.query(Evidence, Claim)
             .join(Claim, Claim.id == Evidence.claim_id)
-            .filter(Evidence.status == "active", Claim.hidden_at.is_(None), Evidence.search_tsv.op("@@")(tsq))
+            .filter(
+                Evidence.status == "active",
+                Claim.hidden_at.is_(None),
+                Evidence.search_tsv.op("@@")(tsq),
+            )
             .order_by(Evidence.created_at.desc())
             .limit(limit)
             .all()
@@ -124,7 +132,11 @@ def search_fulltext_hits(
         rows = (
             db.query(Comment, Claim)
             .join(Claim, Claim.id == Comment.claim_id)
-            .filter(Comment.hidden_at.is_(None), Claim.hidden_at.is_(None), Comment.search_tsv.op("@@")(tsq))
+            .filter(
+                Comment.hidden_at.is_(None),
+                Claim.hidden_at.is_(None),
+                Comment.search_tsv.op("@@")(tsq),
+            )
             .order_by(Comment.created_at.desc())
             .limit(limit)
             .all()
